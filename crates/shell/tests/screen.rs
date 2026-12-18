@@ -422,6 +422,58 @@ fn the_check_catches_a_cell_that_stopped_scaling() {
     assert!(bad.iter().any(|b| b.contains("탐색하지 못했습니다")));
 }
 
+/* ── 말미 필러 ──────────────────────────────────────────────────── */
+
+/// `grid-column:` 선언 중 `span` 을 담은 것. 주석 안의 문자열도 센다(더 엄격한 쪽).
+///
+/// 최종 셀이 말미 `1fr` 트랙을 점유하던 구 구조(`grid-column: span 2`)가 되살아나면, 받는 앱의
+/// `width: max-content` 에서 긴 문자 하나가 행 폭을 폭주시킨다. 그 구조는 필러(`.dg-fill`)가 대체했다.
+fn grid_column_spans(css: &str) -> Vec<String> {
+    css.match_indices("grid-column:")
+        .filter_map(|(i, _)| {
+            let decl = css[i..].split([';', '}']).next()?;
+            decl.contains("span").then(|| decl.trim().to_string())
+        })
+        .collect()
+}
+
+/// `.dg-fill { … }` 블록의 `padding` 값. 블록 내부에서만 탐색한다(`css_default_font` 와 동일한 방식).
+fn fill_padding(css: &str) -> Option<String> {
+    let block = &css[css.find("\n.dg-fill {")?..];
+    let block = &block[..block.find('}')?];
+    let v = block.split("padding:").nth(1)?.split(';').next()?.trim();
+    Some(v.to_string())
+}
+
+#[test]
+fn no_cell_spans_the_trailing_track() {
+    assert!(GRID_CSS.contains(".dg-fill"), "grid.css 에서 `.dg-fill` 을 탐색하지 못했습니다 — 검사가 실명한 것입니다");
+    let bad = grid_column_spans(GRID_CSS);
+    assert!(bad.is_empty(), "셀이 말미 트랙을 점유합니다(필러가 점유해야 합니다): {bad:?}");
+}
+
+#[test]
+fn the_check_catches_a_cell_that_spans_the_trailing_track() {
+    let bad = grid_column_spans(".dg-row > .dg-cell:last-child {\n  grid-column: span 2;\n}\n");
+    assert_eq!(bad, ["grid-column: span 2"]);
+    assert!(grid_column_spans(".a { grid-column: 1 / 3; }").is_empty());
+}
+
+#[test]
+fn the_row_filler_has_no_padding() {
+    let v = fill_padding(GRID_CSS)
+        .expect("grid.css 의 `.dg-fill` 의 padding 을 탐색하지 못했습니다 — 검사가 실명한 것입니다");
+    assert_eq!(v, "0", "필러에 패딩이 있으면 폭 기여가 0 이 아니게 됩니다");
+}
+
+#[test]
+fn the_check_catches_a_filler_that_gained_padding() {
+    assert_eq!(fill_padding("\n.dg-fill {\n  padding: 0.5em;\n}\n").as_deref(), Some("0.5em"));
+    assert_eq!(fill_padding("\n.dg-fill {\n  padding: 0;\n}\n.x { padding: 3px; }").as_deref(), Some("0"));
+    /* 다른 규칙의 padding 을 필러의 것으로 읽지 않는다. */
+    assert_eq!(fill_padding("\n.dg-fill {\n  min-width: 0;\n}\n.x { padding: 3px; }"), None);
+}
+
 /* ── 표를 전환하는 속성의 두 벌 ─────────────────────────────────── */
 
 const GRID_TABLE_VUE: &str = include_str!("../../../packages/sheetsift-ui/src/components/GridTable.vue");

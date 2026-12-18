@@ -54,7 +54,7 @@ beforeEach(() => localStorage.clear());
 
 /** 머리 칸을 `from` 에서 눌러 `to` 칸 위에서 놓는다. jsdom 은 배치를 모르므로 칸마다 100px 로 흉내 낸다. */
 function dragHeader(wrapper: { element: Element }, from: number, to: number) {
-  const cells = Array.from(wrapper.element.querySelectorAll<HTMLElement>(".dg-head > *"));
+  const cells = Array.from(wrapper.element.querySelectorAll<HTMLElement>(".dg-head > .dg-hcell"));
   cells.forEach((el, i) => {
     el.getBoundingClientRect = () => ({ left: i * 100, width: 100 }) as DOMRect;
   });
@@ -100,6 +100,35 @@ test("dragging when the table was handed fewer columns still moves that column",
   // 번호로 정본에서 찾으면 a 가 아니라 **c** 가 e 의 자리가 된다.
   const l = await drag(["a", "c", "e"], 0, 2);
   expect(l.order.value).toEqual(["b", "c", "d", "e", "a"]);
+});
+
+test("dropping to the right of every header cell moves the column to the last one", async () => {
+  // 행 끝의 필러는 열이 아니다. 그 위(= 모든 헤더 셀의 우측)에서 놓아도 최종 열로 이동해야 한다.
+  const l = layout();
+  const wrapper = mount(GridTable, {
+    props: {
+      columns: l.columns.value,
+      rows: [],
+      sorts: [],
+      filterText: {},
+      filterValues: {},
+      detailColumns: l.detailColumns.value,
+      pinnedKeys: [],
+      loadValues: async () => ({ values: [], more: false, elapsedMs: 0 }) as never,
+    },
+    attachTo: document.body,
+  });
+  const root: Element = wrapper.element;
+  const cells = Array.from(root.querySelectorAll<HTMLElement>(".dg-head > .dg-hcell"));
+  cells.forEach((el, i) => {
+    el.getBoundingClientRect = () => ({ left: i * 100, width: 100 }) as DOMRect;
+  });
+  cells[0].dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 50 }));
+  window.dispatchEvent(new MouseEvent("pointermove", { clientX: KEYS.length * 100 + 40 }));
+  window.dispatchEvent(new MouseEvent("pointerup"));
+  await nextTick();
+  expect(wrapper.emitted("move")).toEqual([["a", "e"]]);
+  wrapper.unmount();
 });
 
 test("a column hidden by the layout and one filtered by the app both stay put", async () => {

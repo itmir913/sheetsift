@@ -51,8 +51,8 @@
   display: grid;
   /* 말미의 `1fr` 은 **잔여 공간을 수용하는 열**이다. 열 폭의 합이 화면보다 협소할 때
      그만큼으로 확장되고, 초과할 때는 0 으로 소멸한다(`--dg-total` 이 최소 폭이다).
-     최종 셀이 이 열까지 점유하므로(하기 `:last-child`) 잔여 공간이 최종 열의 일부가
-     된다 — 색을 부여받은 열이 화면 종단에서 절단되어 인식되지 않는다. */
+     이 트랙은 내용이 없는 필러(`.dg-fill`)가 점유한다(하기). 필러는 최종 열의 색 변수를
+     계승하므로, 받는 앱이 그것을 칠하면 색을 부여받은 열이 화면 종단까지 이어진다. */
   grid-template-columns: var(--dg-cols) minmax(0, 1fr);
   /* 열 폭의 합이 화면보다 협소할 때는 **화면 폭까지 확장한다.**
      확장하지 않으면 행은 열 종단에서 정지하는데 머리글 띠(.gx-head)는 화면
@@ -61,13 +61,16 @@
   min-width: var(--dg-total);
 }
 
-/* **최종 셀이 잔여 공간까지 점유한다.** 머리·검색 칸·본문이 동일하게 점유해야 한다 —
-   한쪽만 확장하면 그 행의 글자만 우측으로 이동해 상하가 정렬되지 않는다.
-   잔여 공간이 0 일 때(열이 화면을 초과할 때)는 확장이 무의미하므로 변동이 없다. */
-.dg-head > .dg-hcell:last-child,
-.dg-filters > .dg-fcell:last-child,
-.dg-row > .dg-cell:last-child {
-  grid-column: span 2;
+/* **말미 트랙은 내용이 없는 필러가 점유한다.** 헤더·검색 셀·본문이 동일하게 배치해야 한다 —
+   일부 행에만 두면 행마다 격자가 상이해져 상하가 정렬되지 않는다.
+   최종 셀이 이 트랙까지 점유하던 구 구조는 받는 앱의 `.app-lane { width: max-content }` 에서
+   1fr 이 최종 셀의 max-content 로 산정되어, 긴 문자 하나가 행 폭을 폭주시켰고 줄바꿈을 켜도
+   줄지 않았으며 최종 열의 손잡이가 화면 밖에 놓였다. 필러는 폭 기여가 0 이다(1fr 의 min 은 0).
+   **받는 앱 계약:** `.dg-fill[data-hvars]`·`[data-fvars]`·`[data-cvars]` 는 최종 열의 색 변수를
+   계승한다. 칠하는 규칙은 받는 앱이 보유한다(배경은 행이 이미 도포하므로 여기서 부여하지 않는다). */
+.dg-fill {
+  padding: 0;
+  min-width: 0;
 }
 
 /* ── 열 머리글 ── */
@@ -91,14 +94,6 @@
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
-}
-
-/* 최종 수직선은 묘사하지 않는다. 행이 화면 폭까지 확장되었을 때 그 선이
-   표 중앙에 잔존해 종료된 것처럼 인식되지 않게 한다. */
-.dg-hcell:last-child,
-.dg-cell:last-child,
-.dg-fcell:last-child {
-  border-right: none;
 }
 
 .dg-hcell:hover {
@@ -190,10 +185,6 @@
   padding: 0.3125em 0.375em;
 }
 
-.dg-fcell:last-child {
-  border-right: none;
-}
-
 .dg-finput {
   width: 100%;
   height: 1.625em;
@@ -255,10 +246,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.dg-cell:last-child {
-  border-right: none;
 }
 
 /* ── 민짜 칸 ─────────────────────────────────────────────────
@@ -775,7 +762,8 @@
   z-index: 1;
 }
 
-/* 최종 열의 손잡이만 내부에 배치한다. 3px 이라도 표 외부로 이탈하면 그만큼
+/* 최종 열의 손잡이만 내부에 배치한다(최종 자식은 항상 필러라 최종 헤더 셀은 끝에서
+   둘째다). 3px 이라도 표 외부로 이탈하면 그만큼
    수평 스크롤 폭이 증가한다. 그 3px 은 .app-lane 외부라 sticky 인
    제목·도구 행이 추종할 공간이 부재하고, 종단까지 이동했을 때 정위치에 존재해야
    할 것들이 그만큼 이탈한다. */
@@ -785,7 +773,7 @@
   border-color: var(--c-danger);
 }
 
-.dg-hcell:last-child .dg-resize {
+.dg-hcell:nth-last-child(2) .dg-resize {
   right: 0;
 }
 

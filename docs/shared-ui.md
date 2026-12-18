@@ -52,6 +52,13 @@ let a product run on the other product's storage name.
   `print.css`, `seg.css` and `picker.css` (the column picker modal; without it the
   `<dialog>` renders unstyled). `base.css` — the page background, fonts and the
   app's own layout — is **not** shared; each product keeps its own.
+- **Row filler.** Every header, filter and body row ends with an empty
+  `<div class="dg-fill" aria-hidden="true">` that occupies the trailing `1fr` track.
+  It carries `data-hvars` / `data-fvars` / `data-cvars` and the same inline style as
+  the **last column**, so the app can paint the spare width in that column's colour
+  (the painting rules are the app's; `grid.css` adds none). Do not give `.dg-fill`
+  padding. Columns whose saved width was stretched under the old structure may
+  surface that width now; tell users to `reset()` the layout if so.
 - **vue** is a peer dependency. Two copies break reactivity.
 
 ### Choosing columns (`ColumnPicker.vue`, `applyColumns`)

@@ -117,11 +117,6 @@ function ensureProbe() {
 
   box.append(cell, body);
 
-  // 후단에 공백 셀을 하나 배치한다. 이것이 부재하면 최종 셀이 `:last-child` 가
-  // 되어 **우측 구분선이 부재하는 셀**로 측정된다 — 표 내부의 셀보다 1px 협소하게
-  // 산출되고, 그만큼 종단 문자가 말줄임으로 전환된다.
-  box.append(document.createElement("div"));
-
   document.body.append(box);
   probeCell = cell;
   probeLabel = label;
