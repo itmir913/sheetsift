@@ -424,25 +424,88 @@ fn the_check_catches_a_cell_that_stopped_scaling() {
 
 /* ── 말미 필러 ──────────────────────────────────────────────────── */
 
-/// `grid-column:` 선언 중 `span` 을 담은 것. 주석 안의 문자열도 센다(더 엄격한 쪽).
+/// 셀이 복수 트랙을 점유하는 선언. `grid-column`·`grid-column-start`·`grid-column-end`·`grid-area`
+/// 의 값에 `span` 또는 `-1`(최종 선까지)이 출현하면 산정한다. 주석 내부의 문자열도 산정한다(엄격한 측).
 ///
-/// 최종 셀이 말미 `1fr` 트랙을 점유하던 구 구조(`grid-column: span 2`)가 되살아나면, 받는 앱의
-/// `width: max-content` 에서 긴 문자 하나가 행 폭을 폭주시킨다. 그 구조는 필러(`.dg-fill`)가 대체했다.
+/// 최종 셀이 말미 `1fr` 트랙까지 점유하던 구 구조가 재현되면, 받는 앱의 `width: max-content`
+/// 에서 장문의 값 하나가 행 폭을 폭주시킨다. 그 구조는 필러(`.dg-fill`)가 대체했다.
 fn grid_column_spans(css: &str) -> Vec<String> {
-    css.match_indices("grid-column:")
-        .filter_map(|(i, _)| {
-            let decl = css[i..].split([';', '}']).next()?;
-            decl.contains("span").then(|| decl.trim().to_string())
-        })
-        .collect()
+    let mut found = Vec::new();
+    for prop in ["grid-column:", "grid-column-start:", "grid-column-end:", "grid-area:"] {
+        for (i, _) in css.match_indices(prop) {
+            let Some(decl) = css[i..].split([';', '}']).next() else { continue };
+            let value = &decl[prop.len()..];
+            if value.contains("span") || value.contains("-1") {
+                found.push(decl.trim().to_string());
+            }
+        }
+    }
+    found
 }
 
-/// `.dg-fill { … }` 블록의 `padding` 값. 블록 내부에서만 탐색한다(`css_default_font` 와 동일한 방식).
-fn fill_padding(css: &str) -> Option<String> {
-    let block = &css[css.find("\n.dg-fill {")?..];
+/// CSS 에서 주석(`/* … */`)을 제거한다. 주석 내부의 `:`·`{` 가 선언·선택자의 판독을 교란하지 않게 한다.
+fn strip_css_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(i) = rest.find("/*") {
+        out.push_str(&rest[..i]);
+        match rest[i..].find("*/") {
+            Some(j) => rest = &rest[i + j + 2..],
+            None => return out,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// 선택자에 `.dg-fill` 을 포함하는 **모든** 규칙에서 폭을 발생시키는 선언 중 값이 `0` 이 아닌 것.
+/// 그러한 규칙이 하나도 부재하면 `None`.
+///
+/// 산정하는 것: `padding*`·`margin*`·`border*`·`width`·`min-width`·`inline-size`·`min-inline-size`
+/// 선언, 그리고 의사 요소(`::before`·`::after`)의 `content` — 내용이 발생하면 max-content 가 0 을 초과한다.
+/// 주석을 제거한 뒤 판독하고, 다른 규칙의 값을 필러의 것으로 판독하지 않는다.
+fn fill_width_decls(css: &str) -> Option<Vec<String>> {
+    let css = strip_css_comments(css);
+    let widening = |p: &str| {
+        ["padding", "margin", "border"].iter().any(|k| p.starts_with(k))
+            || ["width", "min-width", "inline-size", "min-inline-size"].contains(&p)
+    };
+    let mut seen = false;
+    let mut bad = Vec::new();
+    let mut rest = css.as_str();
+    while let Some(open) = rest.find('{') {
+        let selector = rest[..open].rsplit(['}', ';']).next().unwrap_or("").trim();
+        /* `@media`·`@supports` 는 블록에 진입만 한다 — 내부의 규칙을 개별 판정한다. */
+        if selector.starts_with('@') {
+            rest = &rest[open + 1..];
+            continue;
+        }
+        let Some(close) = rest[open..].find('}') else { break };
+        let body = &rest[open + 1..open + close];
+        rest = &rest[open + close + 1..];
+        if !selector.split(',').any(|s| s.contains(".dg-fill")) {
+            continue;
+        }
+        seen = true;
+        let pseudo = selector.contains(":before") || selector.contains(":after"); // `::` 와 구 표기 `:` 를 모두 포괄한다.
+        for (p, v) in body.split(';').filter_map(|d| d.split_once(':')).map(|(p, v)| (p.trim(), v.trim())) {
+            if (widening(p) && v != "0") || (pseudo && p == "content" && v != "none") {
+                bad.push(format!("{selector} {{ {p}: {v} }}"));
+            }
+        }
+    }
+    seen.then_some(bad)
+}
+
+/// 최종 헤더 셀의 손잡이를 내부(`right: 0`)에 배치하는 규칙의 선택자. 필러가 최종 자식이므로
+/// 최종 헤더 셀은 종단에서 제2위다 — 선택자가 `:last-child` 로 회귀하면 필러를 지정해 무효가 되고,
+/// 손잡이가 표 외부로 3px 이탈한다.
+const LAST_HANDLE_RULE: &str = ".dg-hcell:nth-last-child(2) .dg-resize {";
+
+fn last_handle_right(css: &str) -> Option<String> {
+    let block = &css[css.find(LAST_HANDLE_RULE)?..];
     let block = &block[..block.find('}')?];
-    let v = block.split("padding:").nth(1)?.split(';').next()?.trim();
-    Some(v.to_string())
+    Some(block.split("right:").nth(1)?.split(';').next()?.trim().to_string())
 }
 
 #[test]
@@ -454,24 +517,58 @@ fn no_cell_spans_the_trailing_track() {
 
 #[test]
 fn the_check_catches_a_cell_that_spans_the_trailing_track() {
-    let bad = grid_column_spans(".dg-row > .dg-cell:last-child {\n  grid-column: span 2;\n}\n");
-    assert_eq!(bad, ["grid-column: span 2"]);
-    assert!(grid_column_spans(".a { grid-column: 1 / 3; }").is_empty());
+    let bad = grid_column_spans(
+        ".a { grid-column: span 2; }\n.b { grid-column-end: span 2; }\n.c { grid-column: 3 / -1; }\n.d { grid-area: 1 / 3 / 2 / -1; }",
+    );
+    assert_eq!(bad.len(), 4, "{bad:?}");
+    assert!(grid_column_spans(".a { grid-column: 1 / 3; grid-column-start: 2; }").is_empty());
 }
 
 #[test]
-fn the_row_filler_has_no_padding() {
-    let v = fill_padding(GRID_CSS)
-        .expect("grid.css 의 `.dg-fill` 의 padding 을 탐색하지 못했습니다 — 검사가 실명한 것입니다");
-    assert_eq!(v, "0", "필러에 패딩이 있으면 폭 기여가 0 이 아니게 됩니다");
+fn the_row_filler_adds_no_width() {
+    let bad = fill_width_decls(GRID_CSS)
+        .expect("grid.css 의 `.dg-fill` 블록을 탐색하지 못했습니다 — 검사가 실명한 것입니다");
+    assert!(bad.is_empty(), "필러가 폭을 발생시키면 행 폭이 다시 증가합니다: {bad:?}");
 }
 
 #[test]
-fn the_check_catches_a_filler_that_gained_padding() {
-    assert_eq!(fill_padding("\n.dg-fill {\n  padding: 0.5em;\n}\n").as_deref(), Some("0.5em"));
-    assert_eq!(fill_padding("\n.dg-fill {\n  padding: 0;\n}\n.x { padding: 3px; }").as_deref(), Some("0"));
-    /* 다른 규칙의 padding 을 필러의 것으로 읽지 않는다. */
-    assert_eq!(fill_padding("\n.dg-fill {\n  min-width: 0;\n}\n.x { padding: 3px; }"), None);
+fn the_check_catches_a_filler_that_gained_width() {
+    let bad = fill_width_decls(
+        "\n.dg-fill {\n  padding: 0;\n  padding-left: 0.5em;\n  border-right: 1px solid;\n  min-width: 2em;\n  margin-inline: 0;\n}\n",
+    )
+    .unwrap();
+    assert_eq!(bad.len(), 3, "{bad:?}");
+    /* 정확 일치가 아닌 선택자·두 번째 블록·의사 요소도 판정한다. */
+    let bad = fill_width_decls(concat!(
+        ".dg-fill { padding: 0; }\n",
+        ".dg-fill[data-hvars] { padding-left: 1em; }\n",
+        ".dg[data-wrap=\"true\"] .dg-row > .dg-fill { margin-left: 2px; }\n",
+        ".dg-fill { width: 3em; }\n",
+        ".dg-fill::before { content: \"x\"; }\n",
+        ".dg-fill:after { content: \"y\"; }\n",
+        "@media print {\n  .dg-fill { border: 1px solid; }\n}\n",
+    ))
+    .unwrap();
+    assert_eq!(bad.len(), 6, "{bad:?}");
+    /* 주석 내부의 `:` 가 직후의 선언을 은폐하지 않는다. */
+    let bad = fill_width_decls(".dg-fill { /* 폭: 0 */ padding-left: 1em; }").unwrap();
+    assert_eq!(bad.len(), 1, "{bad:?}");
+    /* 다른 규칙의 값을 필러의 것으로 판독하지 않는다. */
+    assert_eq!(fill_width_decls(".dg-fill { min-width: 0; }\n.x { padding: 3px; }").unwrap(), Vec::<String>::new());
+    assert_eq!(fill_width_decls(".x { padding: 0; }"), None);
+}
+
+#[test]
+fn the_last_handle_stays_inside_the_table() {
+    let v = last_handle_right(GRID_CSS)
+        .expect("grid.css 에서 최종 헤더 셀의 손잡이 규칙을 탐색하지 못했습니다 — 선택자가 변경되었는지 확인하십시오");
+    assert_eq!(v, "0");
+}
+
+#[test]
+fn the_check_catches_a_handle_rule_that_lost_its_selector() {
+    assert_eq!(last_handle_right(".dg-hcell:last-child .dg-resize {\n  right: 0;\n}"), None);
+    assert_eq!(last_handle_right(".dg-hcell:nth-last-child(2) .dg-resize {\n  right: -3px;\n}").as_deref(), Some("-3px"));
 }
 
 /* ── 표를 전환하는 속성의 두 벌 ─────────────────────────────────── */

@@ -179,11 +179,11 @@ function cellVars(col: LaidOutColumn): Record<string, string> | undefined {
 }
 
 /**
- * 최종 열. 행 끝의 필러(`.dg-fill`)가 이 열의 색 변수를 계승한다 — 열을 이동해 최종 열이
- * 교체되면 필러의 색도 새 최종 열을 추종한다. 열이 없으면 `undefined`.
+ * 최종 열. 말미 필러(`.dg-fill`)가 이 열의 색 변수를 계승한다 — 열을 이동해 최종 열이
+ * 교체되면 필러의 색도 새 최종 열을 추종한다. 열이 부재하면 `undefined`.
  */
 const lastCol = computed(() => props.columns.at(-1));
-/** 필러에 부여할 헤더·필터 행의 변수. 행마다 부르지 않도록 1회만 산출한다. */
+/** 필러에 부여할 헤더·필터 행의 변수. 행마다 재산출하지 않도록 1회만 산출한다. */
 const lastHeadVars = computed(() => (lastCol.value ? headerVars(lastCol.value) : undefined));
 /** 필러에 부여할 본문 행의 변수. */
 const lastCellVars = computed(() => (lastCol.value ? cellVars(lastCol.value) : undefined));
@@ -407,7 +407,7 @@ const dragging = ref(false);
 let dragStartX = 0;
 
 function columnIndexAtX(clientX: number): number {
-  // 행 끝의 필러(`.dg-fill`)는 열이 아니다 — 세면 필러 위에서 놓을 때 열 수 번째(범위 밖)가 된다.
+  // 말미 필러(`.dg-fill`)는 열이 아니다 — 산정하면 필러 위에서 투하할 때 열 수 번째(범위 밖)가 된다.
   const cells = headEl.value?.querySelectorAll(":scope > .dg-hcell");
   if (!cells || cells.length === 0) return 0;
   for (let i = 0; i < cells.length; i += 1) {
@@ -543,10 +543,10 @@ defineExpose({ close: () => (openFilterKey.value = null) });
               @pointerdown="onResizeStart(col, $event)"
             ></span>
           </div>
-          <!-- 행 끝 필러. 말미 `1fr` 트랙을 점유하되 내용이 없어 폭 기여가 0 이다. 최종 셀이 이 트랙까지
-               점유하던 구 구조는 받는 앱의 `width: max-content` 에서 긴 문자 하나가 행 폭을 폭주시켰고
-               줄바꿈을 켜도 줄지 않았다. 색은 최종 열을 계승한다(칠하는 규칙은 받는 앱). 접근성 트리와
-               조작 대상에서는 제외한다. -->
+          <!-- 말미 필러. 말미 `1fr` 트랙을 점유하되 내용이 부재해 폭 기여가 0 이다. 최종 셀이 이 트랙까지
+               점유하던 구 구조는 받는 앱의 `width: max-content` 에서 장문의 값 하나가 행 폭을 폭주시켰고
+               줄바꿈을 활성화해도 축소되지 않았다. 색은 최종 열을 계승한다(도포 규칙은 받는 앱이 보유한다).
+               접근성 트리와 조작 대상에서는 제외한다. -->
           <div
             class="dg-fill"
             aria-hidden="true"
@@ -600,10 +600,7 @@ defineExpose({ close: () => (openFilterKey.value = null) });
               </button>
             </div>
           </div>
-          <!-- 행 끝 필러(헤더 행 참조). 말미 `1fr` 트랙을 점유하되 내용이 없어 폭 기여가 0 이다. 최종 셀이 이 트랙까지
-               점유하던 구 구조는 받는 앱의 `width: max-content` 에서 긴 문자 하나가 행 폭을 폭주시켰고
-               줄바꿈을 켜도 줄지 않았다. 색은 최종 열을 계승한다(칠하는 규칙은 받는 앱). 접근성 트리와
-               조작 대상에서는 제외한다. -->
+          <!-- 말미 필러(헤더 행 참조). -->
           <div
             class="dg-fill"
             aria-hidden="true"
@@ -647,7 +644,7 @@ defineExpose({ close: () => (openFilterKey.value = null) });
               {{ cellText(col, row[col.srcIndex]) }}
             </slot>
           </div>
-          <!-- 행 끝 필러(헤더 행 참조). 클릭은 `.dg-row` 로 버블되어 행 상세가 열린다. -->
+          <!-- 말미 필러(헤더 행 참조). 클릭은 `.dg-row` 로 버블되어 행 상세가 개방된다. -->
           <div
             class="dg-fill"
             aria-hidden="true"

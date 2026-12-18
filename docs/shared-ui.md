@@ -55,10 +55,20 @@ let a product run on the other product's storage name.
 - **Row filler.** Every header, filter and body row ends with an empty
   `<div class="dg-fill" aria-hidden="true">` that occupies the trailing `1fr` track.
   It carries `data-hvars` / `data-fvars` / `data-cvars` and the same inline style as
-  the **last column**, so the app can paint the spare width in that column's colour
-  (the painting rules are the app's; `grid.css` adds none). Do not give `.dg-fill`
-  padding. Columns whose saved width was stretched under the old structure may
-  surface that width now; tell users to `reset()` the layout if so.
+  the **last column**. The painting rules are the app's and `grid.css` adds none,
+  so an app that colours columns must add `.dg-fill[data-hvars]`,
+  `.dg-fill[data-fvars]` and `.dg-fill[data-cvars]` rules to keep the last column's
+  colour running to the edge; without them the colour stops at the column's edge.
+  Because the filler is now the last child of every row, an app's
+  `.dg-hcell:last-child` / `.dg-fcell:last-child` / `.dg-cell:last-child` rules no
+  longer match the last column and `.dg-row > :last-child` matches the filler;
+  select the last column with `:nth-last-child(2)` instead. Do not give `.dg-fill`
+  padding, margin, border or a width: any of them makes the row grow again.
+  The filler is not a column. Header hover, the sort click and the resize handle
+  stop at the last column's real edge, and a `bare` last column's slot is not
+  stretched into the spare width. Columns whose saved width was stretched under
+  the old structure (before 0.0.44) may surface that width now; tell users to
+  `reset()` the layout if so.
 - **vue** is a peer dependency. Two copies break reactivity.
 
 ### Choosing columns (`ColumnPicker.vue`, `applyColumns`)

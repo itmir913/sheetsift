@@ -103,7 +103,7 @@ test("dragging when the table was handed fewer columns still moves that column",
 });
 
 test("dropping to the right of every header cell moves the column to the last one", async () => {
-  // 행 끝의 필러는 열이 아니다. 그 위(= 모든 헤더 셀의 우측)에서 놓아도 최종 열로 이동해야 한다.
+  // 말미 필러는 열이 아니다. 그 위(= 모든 헤더 셀의 우측)에 투하해도 최종 열로 이동해야 한다.
   const l = layout();
   const wrapper = mount(GridTable, {
     props: {
