@@ -77,4 +77,12 @@
   [data-tauri-drag-region] {
     app-region: drag;
   }
+
+  /* **끌기 영역 내부의 조작 요소는 제외한다.** `app-region` 은 하위 요소에도 적용되어,
+     제외하지 않으면 윈도가 그 위치를 제목 표시줄로 처리한다. 포인터가 올라간 직후
+     `pointerleave` 가 발생해 `:hover` 색이 적용되지 않고 설명만 잔류한다. 합성한 마우스
+     입력으로는 발현되지 않아 실제 포인터로 확인해야 한다. */
+  [data-tauri-drag-region] :is(button, a, input, select, textarea) {
+    app-region: no-drag;
+  }
 }
